@@ -6,6 +6,8 @@ layout: lead
 
 kube-proxy vs Cilium DSR
 
+Available at: [github.com/iorgreths/meetup-ebpf-dsr-source-ip/demos](https://github.com/iorgreths/meetup-ebpf-dsr-source-ip/tree/main/demos)
+
 ---
 
 # SNAT Mode: Return Path Through LB Node
