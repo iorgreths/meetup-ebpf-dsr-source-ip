@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Client as Client<br/>1.2.3.4
+    participant NLB as VIP<br/>185.150.8.128
+    participant NodeA as Node A<br/>(no pod)
+    participant NodeB as Node B<br/>(has pod)
+    participant Pod as Pod
+
+    Note over NLB,NodeB: externalTrafficPolicy: Cluster
+
+    Client->>NLB: Request to :8080
+    NLB->>NodeA: Forward
+    
+    rect rgb(255, 200, 200)
+    Note over NodeA: ⚠️ No local pod!
+    Note over NodeA: kube-proxy forwards<br/>+ SNAT to Node A IP
+    NodeA->>NodeB: src: 85.217.172.142 ❌
+    end
+    
+    NodeB->>Pod: Deliver packet
+    Note over Pod: 😢 Sees Node A IP<br/>not Client IP!

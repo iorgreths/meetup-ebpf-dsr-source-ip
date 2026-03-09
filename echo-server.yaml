@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tcp-echo-script
+data:
+  echo-server.py: |
+    #!/usr/bin/env python3
+    import socket
+    import threading
+    import datetime
+
+    def handle_client(conn, addr):
+        msg = (
+            "=== TCP Echo Server (DSR Demo) ===\n"
+            f"Client IP: {addr[0]}\n"
+            f"Client Port: {addr[1]}\n"
+            f"Timestamp: {datetime.datetime.now().isoformat()}\n"
+            "==================================\n"
+        )
+        print(f"Connection from {addr[0]}:{addr[1]}", flush=True)
+        try:
+            conn.sendall(msg.encode())
+            while True:
+                data = conn.recv(1024)
+                if not data:
+                    break
+                echo = f"[echo from {addr[0]}] {data.decode().strip()}\n"
+                conn.sendall(echo.encode())
+        except Exception:
+            pass
+        finally:
+            conn.close()
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(('0.0.0.0', 9999))
+    sock.listen(5)
+    print("TCP Echo Server listening on :9999", flush=True)
+
+    while True:
+        conn, addr = sock.accept()
+        t = threading.Thread(target=handle_client, args=(conn, addr), daemon=True)
+        t.start()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tcp-echo
+  labels:
+    app: tcp-echo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tcp-echo
+  template:
+    metadata:
+      labels:
+        app: tcp-echo
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - dsr-cilium-worker2
+      containers:
+        - name: tcp-echo
+          image: python:3-slim
+          command: ["python3", "/app/echo-server.py"]
+          ports:
+            - containerPort: 9999
+              name: tcp-echo
+          volumeMounts:
+            - name: script
+              mountPath: /app
+      volumes:
+        - name: script
+          configMap:
+            name: tcp-echo-script
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tcp-echo
+spec:
+  type: NodePort
+  # Cluster policy allows cross-node forwarding.
+  # Without DSR this would cause SNAT (losing client IP).
+  # With Cilium DSR the client IP is preserved.
+  externalTrafficPolicy: Cluster
+  selector:
+    app: tcp-echo
+  ports:
+    - port: 9999
+      targetPort: 9999
+      nodePort: 30080
+      protocol: TCP

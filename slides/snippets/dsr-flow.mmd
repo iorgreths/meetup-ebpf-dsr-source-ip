@@ -1,0 +1,29 @@
+sequenceDiagram
+    participant Client as Client<br/>1.2.3.4
+    participant NLB as NLB<br/>185.150.8.128
+    participant NodeA as Node A<br/>(Cilium)
+    participant NodeB as Node B<br/>(Cilium + Pod)
+    participant Pod as Pod
+
+    Note over NLB,NodeB: externalTrafficPolicy: Cluster + DSR
+
+    Client->>NLB: Request to :8080
+    NLB->>NodeA: Forward (round-robin)
+    
+    rect rgb(200, 220, 255)
+    Note over NodeA: Cilium eBPF intercepts
+    Note over NodeA: Backend on Node B<br/>Encapsulate with Geneve
+    NodeA->>NodeB: Geneve tunnel<br/>Inner src: 1.2.3.4 ✅
+    end
+    
+    rect rgb(200, 255, 200)
+    Note over NodeB: Decapsulate Geneve
+    NodeB->>Pod: Deliver with<br/>original client IP
+    Note over Pod: ✅ Sees Client IP!
+    end
+    
+    rect rgb(255, 255, 200)
+    Note over Pod: DSR Reply
+    Pod->>Client: Direct reply<br/>src: NLB IP
+    Note right of Pod: Bypasses Node A!
+    end

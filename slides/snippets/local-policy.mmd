@@ -1,0 +1,24 @@
+sequenceDiagram
+    participant Client as Client<br/>1.2.3.4
+    participant NLB as VIP<br/>185.150.8.128
+    participant NodeA as Node A<br/>(no pod)
+    participant NodeB as Node B<br/>(has pod)
+    participant Pod as Pod
+
+    Note over NLB,NodeB: externalTrafficPolicy: Local
+
+    Client->>NLB: Request to :8080
+    
+    alt Traffic hits Node A (no pod)
+        rect rgb(255, 200, 200)
+        NLB->>NodeA: Forward
+        Note over NodeA: ❌ No local pod!<br/>Health check fails
+        NodeA--xNLB: Connection refused
+        end
+    else Traffic hits Node B (has pod)
+        rect rgb(200, 255, 200)
+        NLB->>NodeB: Forward
+        NodeB->>Pod: Direct delivery
+        Note over Pod: ✅ Sees Client IP!<br/>1.2.3.4
+        end
+    end
